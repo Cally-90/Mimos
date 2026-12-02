@@ -240,16 +240,21 @@ Os testes cobrem, entre outros:
 ## 9. Deploy na Vercel
 
 O projeto Vercel **`mimos`** (`prj_beyTruudoFGE4OqQbE9x8dHmpcy6`, team `lubra`) está ligado a `Cally-90/Mimos`.
+O branch `arena/36d18178-mimos` está proposto no PR [#1](https://github.com/Cally-90/Mimos/pull/1); `main` ainda está no commit inicial.
 
 Estado do deploy:
 
 | Item | Estado |
 |---|---|
-| Framework | `nextjs` (estava `vite` com `outputDirectory: dist`, o que quebrava o build) |
+| Framework | `nextjs` (estava `vite`, o que quebrava o build) |
+| Output Directory | `.next` — deixá-lo em `dist` falha com `NEXT_OUTPUT_DIR_MISSING`; deixá-lo **vazio** faz o `vercel build` terminar sem instalar nem compilar |
 | Variáveis públicas | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `STRIPE_MODE=test` |
 | `NEXT_PUBLIC_APP_URL` | `https://mimos-lubra.vercel.app` (production/preview) e `http://localhost:3000` (development) |
-| Segredos | **Por configurar**: `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM` |
-| Domínio | `https://mimos-lubra.vercel.app` (alias automático do projeto) |
+| Segredos | **Por configurar**: `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ALERT_EMAIL` |
+| Domínio | `https://mimos-lubra.vercel.app` (domínio de produção do projeto, alvo de `NEXT_PUBLIC_APP_URL`) |
+| Deploy verificado | `dpl_9k7iBtg7chR6VoDFtTbj9azoDPuP` (`READY`, commit `72c0080`): `npm install` + `next build` + 4 funções nodejs |
+
+O deploy criado por API herda as `projectSettings` do projeto. Uma alteração ao `outputDirectory` só produz build real depois de um **novo** deploy; os deploys intermédios podem ficar `READY` sem terem compilado nada. Confirme sempre em *Build Logs* que aparecem as linhas `Running "install" command` e `Detected Next.js version`.
 
 O build funciona mesmo sem segredos: `next build` não os expande (ver a chave `env` em `next.config.mjs`) e os clientes Stripe são criados em tempo de execução. Páginas públicas e login renderizam; as rotas que movem dinheiro respondem com erro de configuração até as chaves serem adicionadas.
 
@@ -271,6 +276,8 @@ O build funciona mesmo sem segredos: `next build` não os expande (ver a chave `
 4. Redeploy (as variáveis só entram em builds novos).
 5. Promova o primeiro admin por SQL (secção 3, passo 7) e teste um pagamento de teste + saque.
 
+> **Deployment Protection:** o projeto está com `ssoProtection.deploymentType = all_except_custom_domains`, por isso os URLs `*.vercel.app` (incluindo o alias do branch) respondem com o ecrã de login da Vercel. Para partilhar o site publicamente, adicione um domínio próprio ao projeto ou desative a proteção em **Settings → Deployment Protection**.
+
 ### Promover um branch para produção
 
 ```bash
@@ -278,8 +285,6 @@ gh pr merge 1 --merge   # ou: git push origin arena/36d18178-mimos:main
 ```
 
 ### Deploy manual (CLI, alternativa)
-
-
 
 1. Importe o repositório na Vercel.
 2. Configure todas as variáveis de `.env.example` para Production (e Preview, se necessário).
