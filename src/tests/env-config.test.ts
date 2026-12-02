@@ -5,6 +5,8 @@ const anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiJ9.signa
 
 import * as envModule from '@/lib/env';
 
+const { resolveStripeMode } = envModule;
+
 /**
  * `getPublicEnv` lê `process.env` em tempo de chamada, pelo que basta ajustar o
  * ambiente antes de invocar as funções — sem recarregar o módulo.
@@ -66,5 +68,24 @@ describe('validação de configuração', () => {
     expect(mod.getBusinessDefaults()).toMatchObject({ commissionPercent: 10, holdDays: 7, minWithdrawal: 1000 });
     expect(() => mod.getServerEnv()).toThrow(/STRIPE_SECRET_KEY/);
     restore();
+  });
+});
+
+describe('resolveStripeMode', () => {
+  it('aceita as grafias canónicas', () => {
+    expect(resolveStripeMode('test')).toBe('test');
+    expect(resolveStripeMode('live')).toBe('live');
+  });
+
+  it('trata production/prod como live, não como test', () => {
+    expect(resolveStripeMode('production')).toBe('live');
+    expect(resolveStripeMode('PROD')).toBe('live');
+    expect(resolveStripeMode('Live')).toBe('live');
+  });
+
+  it('cai em test para vazio ou desconhecido', () => {
+    expect(resolveStripeMode('')).toBe('test');
+    expect(resolveStripeMode(undefined)).toBe('test');
+    expect(resolveStripeMode('test mode')).toBe('test');
   });
 });

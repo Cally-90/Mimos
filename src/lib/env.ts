@@ -45,10 +45,22 @@ export function getBusinessDefaults() {
   };
 }
 
+/**
+ * O valor canónico é `test` ou `live`, mas na Vercel é comum aparecer
+ * `production`/`prod` (ou `test mode`). Antes, qualquer grafia diferente de
+ * `live` era tratada como `test`, pelo que uma `sk_live_` legítima era
+ * rejeitada; agora as duas famílias de grafias são reconhecidas.
+ */
+export function resolveStripeMode(value = process.env.STRIPE_MODE): 'test' | 'live' {
+  const raw = (value ?? '').trim().toLowerCase();
+  if (raw.startsWith('live') || raw.startsWith('prod')) return 'live';
+  return 'test';
+}
+
 export function getServerEnv() {
   const publicEnv = getPublicEnv();
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
-  const stripeMode = process.env.STRIPE_MODE === 'live' ? 'live' : 'test';
+  const stripeMode = resolveStripeMode();
   if (!stripeSecretKey || !new RegExp(`^sk_${stripeMode}_`).test(stripeSecretKey)) {
     throw new Error(`STRIPE_SECRET_KEY inválida para STRIPE_MODE=${stripeMode}.`);
   }
