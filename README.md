@@ -272,7 +272,7 @@ O build funciona mesmo sem segredos: `next build` não os expande (ver a chave `
    ```
 
 2. Crie o webhook Stripe para `https://mimos-lubra.vercel.app/api/webhooks/stripe` com os eventos da secção 7.
-3. No Supabase, em **Authentication → URL Configuration**, defina Site URL `https://mimos-lubra.vercel.app` e mantenha `https://mimos-lubra.vercel.app/**` nos Redirect URLs.
+3. No Supabase, em **Authentication → URL Configuration**, defina Site URL `https://mimos-lubra.vercel.app` e mantenha `https://mimos-lubra.vercel.app/**,https://mimos-git-arena-36d18178-mimos-lubra.vercel.app/**,http://localhost:3000/**` nos Redirect URLs. *(Já aplicado: `site_url` = `https://mimos-lubra.vercel.app`.)*
 4. Redeploy (as variáveis só entram em builds novos).
 5. Promova o primeiro admin por SQL (secção 3, passo 7) e teste um pagamento de teste + saque.
 
