@@ -250,9 +250,10 @@ Estado do deploy:
 | Output Directory | `.next` — deixá-lo em `dist` falha com `NEXT_OUTPUT_DIR_MISSING`; deixá-lo **vazio** faz o `vercel build` terminar sem instalar nem compilar |
 | Variáveis públicas | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `STRIPE_MODE=test` |
 | `NEXT_PUBLIC_APP_URL` | `https://mimos-lubra.vercel.app` (production/preview) e `http://localhost:3000` (development) |
-| Segredos | **Por configurar**: `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ALERT_EMAIL` |
+| Segredos | **Por configurar**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ALERT_EMAIL` |
 | Domínio | `https://mimos-lubra.vercel.app` (domínio de produção do projeto, alvo de `NEXT_PUBLIC_APP_URL`) |
-| Deploy verificado | `dpl_9k7iBtg7chR6VoDFtTbj9azoDPuP` (`READY`, commit `72c0080`): `npm install` + `next build` + 4 funções nodejs |
+| Deploy de produção | `dpl_GHzpR6X9nPeRmzjoak2BN6mCs893` (`READY`, `PROMOTED`, commit `94a3c98`), alias `mimos-lubra.vercel.app`; 4 funções nodejs |
+| `SUPABASE_SERVICE_ROLE_KEY` | Já configurada na Vercel (`sensitive`, Production + Preview) |
 
 O deploy criado por API herda as `projectSettings` do projeto. Uma alteração ao `outputDirectory` só produz build real depois de um **novo** deploy; os deploys intermédios podem ficar `READY` sem terem compilado nada. Confirme sempre em *Build Logs* que aparecem as linhas `Running "install" command` e `Detected Next.js version`.
 
@@ -260,10 +261,9 @@ O build funciona mesmo sem segredos: `next build` não os expande (ver a chave `
 
 ### Sequência para ativar o ambiente completo
 
-1. Adicione em **Project → Settings → Environment Variables** (Production e Preview):
+1. Adicione em **Project → Settings → Environment Variables** (Production e Preview) — a service role key já lá está:
 
    ```bash
-   SUPABASE_SERVICE_ROLE_KEY=...   # Supabase → Settings → API
    STRIPE_SECRET_KEY=sk_test_...
    STRIPE_WEBHOOK_SECRET=whsec_... # do endpoint criado no passo 2
    RESEND_API_KEY=re_...
@@ -275,6 +275,8 @@ O build funciona mesmo sem segredos: `next build` não os expande (ver a chave `
 3. No Supabase, em **Authentication → URL Configuration**, defina Site URL `https://mimos-lubra.vercel.app` e mantenha `https://mimos-lubra.vercel.app/**` nos Redirect URLs.
 4. Redeploy (as variáveis só entram em builds novos).
 5. Promova o primeiro admin por SQL (secção 3, passo 7) e teste um pagamento de teste + saque.
+
+> **Estado em português claro:** o build de produção está bom, mas o URL responde com o login da Vercel enquanto a proteção estiver ativa. Enquanto as chaves Stripe/Resend não existirem, manter a proteção ativa é o mais seguro.
 
 > **Deployment Protection:** o projeto está com `ssoProtection.deploymentType = all_except_custom_domains`, por isso os URLs `*.vercel.app` (incluindo o alias do branch) respondem com o ecrã de login da Vercel. Para partilhar o site publicamente, adicione um domínio próprio ao projeto ou desative a proteção em **Settings → Deployment Protection**.
 
