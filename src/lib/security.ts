@@ -28,6 +28,16 @@ export function mutationGuard(request: Request): NextResponse | null {
   return null;
 }
 
+export type RateLimitResult =
+  | { allowed: true }
+  | { allowed: false; reason: 'exceeded' }
+  | { allowed: false; reason: 'unavailable' };
+
+/**
+ * Falhas de infraestrutura são distinguidas de limite atingido: nunca devolvemos
+ * "demasiadas tentativas" a quem simplesmente não conseguiu contactar a base de dados.
+ * As routes falham fechado (503) quando o limitador está indisponível.
+ */
 export async function rateLimit(
   supabase: SupabaseClient,
   request: Request,
@@ -35,20 +45,34 @@ export async function rateLimit(
   limit: number,
   windowSeconds: number,
   subject?: string
-): Promise<boolean> {
+): Promise<RateLimitResult> {
   const fingerprint = createHash('sha256')
     .update(`${action}:${clientIp(request)}:${subject ?? ''}`)
     .digest('hex');
-  const { data, error } = await supabase.rpc('consume_rate_limit', {
-    p_key: `${action}:${fingerprint}`,
-    p_limit: limit,
-    p_window_seconds: windowSeconds
-  });
-  if (error) {
-    console.error('rate_limit_error', { action, message: error.message });
-    return false;
+  try {
+    const { data, error } = await supabase.rpc('consume_rate_limit', {
+      p_key: `${action}:${fingerprint}`,
+      p_limit: limit,
+      p_window_seconds: windowSeconds
+    });
+    if (error) {
+      logServerError('rate_limit_error', { action, message: error.message });
+      return { allowed: false, reason: 'unavailable' };
+    }
+    return data === true ? { allowed: true } : { allowed: false, reason: 'exceeded' };
+  } catch (error) {
+    logServerError('rate_limit_error', { action, error });
+    return { allowed: false, reason: 'unavailable' };
   }
-  return data === true;
+}
+
+/** Resposta padronizada para o resultado do limitador (429 vs 503). */
+export function rateLimitResponse(result: RateLimitResult): NextResponse | null {
+  if (result.allowed) return null;
+  if (result.reason === 'exceeded') {
+    return genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
+  }
+  return genericError('Serviço temporariamente indisponível. Tente novamente.', 503);
 }
 
 export function genericError(message = 'Não foi possível concluir o pedido.', status = 400): NextResponse {

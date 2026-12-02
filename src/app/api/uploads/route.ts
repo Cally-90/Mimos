@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireUser } from '@/lib/supabase/server';
 import { getPublicEnv } from '@/lib/env';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 
 const mimeExtensions: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -17,8 +17,9 @@ export async function POST(request: NextRequest) {
   const { supabase, user, profile } = await requireUser();
   if (!user || !profile) return genericError('Sessão inválida.', 401);
   if (profile.status !== 'active') return genericError('Conta suspensa.', 403);
-  if (!await rateLimit(supabase, request, 'upload', 30, 3600, user.id)) {
-    return genericError('Limite de uploads atingido.', 429);
+  const limit = await rateLimit(supabase, request, 'upload', 30, 3600, user.id);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Limite de uploads atingido.', 429);
   }
 
   const form = await request.formData().catch(() => null);

@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { registerSchema } from '@/lib/validations';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 
 export async function POST(request: NextRequest) {
   const blocked = mutationGuard(request);
   if (blocked) return blocked;
   const supabase = await createClient();
-  if (!await rateLimit(supabase, request, 'auth-register', 5, 900)) {
-    return genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
+  const limit = await rateLimit(supabase, request, 'auth-register', 5, 900);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
   }
   try {
     const parsed = registerSchema.safeParse(await request.json());

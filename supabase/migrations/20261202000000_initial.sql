@@ -1358,3 +1358,60 @@ begin
   return current_row.count <= effective_limit;
 end;
 $$;
+
+-- Privilégios explícitos para os roles da API.
+-- Os default privileges do projeto não concedem DML em tabelas novas, portanto sem
+-- estes GRANTs o PostgREST devolveria "permission denied" mesmo com RLS configurada.
+-- A RLS continua a ser a fronteira de autorização: aqui só se concede o necessário.
+grant select on public.profiles, public.products, public.sales, public.ledger,
+  public.withdrawal_requests, public.stripe_events, public.audit_log,
+  public.platform_settings, public.client_volume
+  to authenticated;
+
+-- O browser só pode atualizar as colunas de perfil não privilegiadas.
+revoke insert, update, delete on public.profiles from authenticated;
+grant update (full_name, phone, country, store_name, avatar_url, notification_sales, notification_withdrawals)
+  on public.profiles to authenticated;
+
+-- Servidor (service_role): DML mínimo usado pela aplicação.
+grant select, update on public.profiles to service_role;
+grant select, insert, update, delete on public.products to service_role;
+grant select, insert, update on public.sales to service_role;
+grant select, insert on public.ledger to service_role;
+revoke update, delete on public.ledger from service_role;
+grant select on public.withdrawal_requests to service_role;
+grant select, insert, delete on public.stripe_events to service_role;
+grant select on public.audit_log to service_role;
+grant select on public.platform_settings to service_role;
+grant select on public.client_volume to service_role;
+grant select on public.rate_limits to service_role;
+
+-- Definição autoritativa da eliminação de conta.
+-- Remove a conta depois de validar saldo zero e ausência de saques pendentes/aprovados.
+-- As vendas, o ledger e os saques permanecem com as associações anonimizadas (ON DELETE SET NULL).
+-- Os ficheiros do Storage não são apagados por cascade: o servidor remove-os pela Storage API
+-- ANTES de chamar esta função (Supabase bloqueia DELETE direto em storage.objects).
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := (select auth.uid());
+begin
+  if uid is null then raise exception 'not_authenticated'; end if;
+  perform 1 from public.profiles where id = uid for update;
+  if not found then raise exception 'profile_not_found'; end if;
+  if exists (
+    select 1 from public.ledger where user_id = uid group by currency having sum(amount) <> 0
+  ) then raise exception 'balance_not_zero'; end if;
+  if exists (select 1 from public.withdrawal_requests where user_id = uid and status in ('pending', 'approved')) then
+    raise exception 'pending_withdrawals';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+revoke all on function public.delete_own_account() from public, anon;
+grant execute on function public.delete_own_account() to authenticated;

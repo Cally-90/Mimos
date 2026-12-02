@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { loginSchema } from '@/lib/validations';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 
 export async function POST(request: NextRequest) {
   const blocked = mutationGuard(request);
@@ -10,8 +10,9 @@ export async function POST(request: NextRequest) {
   try {
     const parsed = loginSchema.safeParse(await request.json());
     if (!parsed.success) return genericError('Email ou senha inválidos.');
-    if (!await rateLimit(supabase, request, 'auth-login', 10, 900, parsed.data.email)) {
-      return genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
+    const limit = await rateLimit(supabase, request, 'auth-login', 10, 900, parsed.data.email);
+      if (!limit.allowed) {
+        return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
     }
     const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
     if (error || !data.user) return genericError('Email ou senha inválidos.', 401);

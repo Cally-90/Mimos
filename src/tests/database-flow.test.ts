@@ -235,3 +235,91 @@ describe('fluxo monetário transacional no Postgres', () => {
     expect(ledger.rows[0].total).toBe(0);
   });
 });
+
+describe('privilégios dos roles da API no Postgres', () => {
+  beforeAll(async () => {
+    db = new PGlite({ extensions: { pgcrypto } });
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role;
+      create schema if not exists auth; create schema if not exists storage;
+      create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}'::jsonb);
+      create or replace function auth.uid() returns uuid language sql stable as
+        $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+      create or replace function auth.role() returns text language sql stable as
+        $$ select nullif(current_setting('request.jwt.claim.role', true), '') $$;
+      create table storage.buckets (
+        id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]
+      );
+      create table storage.objects (
+        id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner_id uuid
+      );
+      create or replace function storage.foldername(name text) returns text[] language sql immutable as
+        $$ select string_to_array(name, '/') $$;
+      create publication supabase_realtime;
+    `);
+    const migration = readFileSync(
+      path.resolve(__dirname, '../../supabase/migrations/20261202000000_initial.sql'),
+      'utf8'
+    );
+    await db.exec(migration);
+  }, 30_000);
+
+  afterAll(async () => { await db.close(); });
+
+  type Privileges = {
+    auth_select: boolean; auth_insert: boolean; auth_update: boolean;
+    svc_insert: boolean; svc_update: boolean; svc_delete: boolean; anon_select: boolean;
+  };
+
+  it('concede leitura autenticada e nenhuma escrita direta de dados financeiros', async () => {
+    const { rows } = await db.query<{ relname: string } & Privileges>(`
+      select c.relname,
+        has_table_privilege('anon', c.oid, 'SELECT') as anon_select,
+        has_table_privilege('authenticated', c.oid, 'SELECT') as auth_select,
+        has_table_privilege('authenticated', c.oid, 'INSERT') as auth_insert,
+        has_table_privilege('authenticated', c.oid, 'UPDATE') as auth_update,
+        has_table_privilege('service_role', c.oid, 'INSERT') as svc_insert,
+        has_table_privilege('service_role', c.oid, 'UPDATE') as svc_update,
+        has_table_privilege('service_role', c.oid, 'DELETE') as svc_delete
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind in ('r', 'v')
+    `);
+    const byName = new Map(rows.map((row) => [row.relname, row]));
+    const expected = ['audit_log', 'client_volume', 'ledger', 'platform_settings', 'products',
+      'profiles', 'rate_limits', 'sales', 'stripe_events', 'withdrawal_requests'];
+    expect([...byName.keys()].sort()).toEqual(expected);
+
+    // rate_limits é interno: nem leitura autenticada é concedida.
+    expect(byName.get('rate_limits')?.auth_select).toBe(false);
+
+    for (const name of expected.filter((table) => table !== 'rate_limits')) {
+      const row = byName.get(name);
+      expect(row?.anon_select, `${name} deve estar fechado a anon`).toBe(false);
+      expect(row?.auth_select, `${name} deve ser legível por authenticated`).toBe(true);
+      expect(row?.auth_insert, `${name} não pode ter INSERT autenticado direto`).toBe(false);
+      expect(row?.auth_update, `${name} não pode ter UPDATE autenticado direto`).toBe(false);
+    }
+
+    expect(byName.get('ledger')?.svc_update).toBe(false);
+    expect(byName.get('ledger')?.svc_delete).toBe(false);
+    expect(byName.get('ledger')?.svc_insert).toBe(true);
+    expect(byName.get('audit_log')?.svc_insert).toBe(false);
+    expect(byName.get('withdrawal_requests')?.svc_insert).toBe(false);
+    expect(byName.get('profiles')?.svc_update).toBe(true);
+    expect(byName.get('products')?.svc_insert).toBe(true);
+    expect(byName.get('stripe_events')?.svc_insert).toBe(true);
+  });
+
+  it('permite ao browser apenas as colunas de perfil não privilegiadas', async () => {
+    const { rows } = await db.query<{ column_name: string }>(`
+      select column_name from information_schema.column_privileges
+      where grantee = 'authenticated' and privilege_type = 'UPDATE' and table_schema = 'public'
+        and table_name = 'profiles'
+      order by column_name
+    `);
+    expect(rows.map((row) => row.column_name)).toEqual([
+      'avatar_url', 'country', 'full_name', 'notification_sales',
+      'notification_withdrawals', 'phone', 'store_name'
+    ]);
+  });
+});

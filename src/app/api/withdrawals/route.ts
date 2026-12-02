@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { requireUser } from '@/lib/supabase/server';
 import { withdrawalSchema } from '@/lib/validations';
 import { getBusinessSettings } from '@/lib/money';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 import { sendAdminWithdrawalAlert, sendWithdrawalStatusEmail } from '@/lib/email';
 
 const errorMessages: Record<string, string> = {
@@ -20,8 +20,9 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
   const { supabase, user, profile } = await requireUser();
   if (!user || !profile) return genericError('Sessão inválida.', 401);
-  if (!await rateLimit(supabase, request, 'withdrawal-create', 10, 3600, user.id)) {
-    return genericError('Demasiados pedidos. Tente mais tarde.', 429);
+  const limit = await rateLimit(supabase, request, 'withdrawal-create', 10, 3600, user.id);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiados pedidos. Tente mais tarde.', 429);
   }
   const parsed = withdrawalSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return genericError('Dados de saque inválidos.');

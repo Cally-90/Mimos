@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 
 export async function POST(request: NextRequest) {
   const blocked = mutationGuard(request);
   if (blocked) return blocked;
   const supabase = await createClient();
-  if (!await rateLimit(supabase, request, 'auth-google', 10, 900)) {
-    return genericError('Demasiadas tentativas.', 429);
+  const limit = await rateLimit(supabase, request, 'auth-google', 10, 900);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
   }
   const body = await request.json().catch(() => ({})) as { next?: unknown };
   const next = typeof body.next === 'string' && body.next.startsWith('/') && !body.next.startsWith('//')

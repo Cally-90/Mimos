@@ -7,7 +7,7 @@ import {
   setPaymentLinkActive,
   updateStripeProduct
 } from '@/lib/stripe/payment-links';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 import { isOwnedStorageUrl } from '@/lib/storage';
 
 type Context = { params: { id: string } };
@@ -44,8 +44,9 @@ export async function PATCH(request: NextRequest, { params }: Context) {
       if (!profile.charges_enabled) {
         return genericError('Conclua o onboarding Stripe antes de gerar um novo link.', 403);
       }
-      if (!await rateLimit(supabase, request, 'product-link-replace', 20, 3600, user.id)) {
-        return genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
+      const limit = await rateLimit(supabase, request, 'product-link-replace', 20, 3600, user.id);
+        if (!limit.allowed) {
+          return rateLimitResponse(limit) ?? genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
       }
       const replacement = await createReplacementPriceAndLink({
         stripeProductId: product.stripe_product_id,

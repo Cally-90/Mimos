@@ -54,7 +54,56 @@ npm run dev
 
 A aplicação fica em `http://localhost:3000`.
 
-## 2. Criar e configurar o Supabase
+## 2. Projeto Supabase já provisionado
+
+Este repositório está ligado ao projeto Supabase **Mimos** (`kyzdwppqtmvumxitfgjz`, região `eu-west-1`), já configurado:
+
+| Item | Estado |
+|---|---|
+| Migration `20261202000000_initial.sql` | Aplicada: 9 tabelas, 23 funções, RLS em todas as tabelas |
+| Buckets Storage | `product-images` e `avatars` (públicos, 5 MB, JPEG/PNG/WebP) |
+| Realtime | Publicação `supabase_realtime` inclui `public.sales` |
+| Auth | Email/senha ativo, confirmação de email exigida, rotação de refresh tokens |
+| Password mínimo | **10 caracteres** (definido no projeto; o Zod também exige 10) |
+| Rate limit de email | 30/hora no projeto; o limitador da aplicação continua a aplicar 5/15 min por IP |
+| Redirect URLs | `http://localhost:3000/**` e `https://*.vercel.app/**` (ajustar no domínio final) |
+| Google OAuth | **Pendente**: falta o Client ID/Secret do Google Cloud |
+| Email transacional | SMTP de teste do Supabase (poucos emails/hora). Configure SMTP próprio antes de produção |
+
+### Pontos de atenção confirmados no projeto real
+
+- **GRANTs explícitos são obrigatórios.** Neste projeto os *default privileges* não concedem `SELECT`/`INSERT`/`UPDATE`/`DELETE` aos roles `anon`, `authenticated` e `service_role` em tabelas novas. A migration termina com o bloco *Privilégios explícitos para os roles da API*; sem ele o PostgREST devolve `permission denied`. O teste `privilégios dos roles da API no Postgres` falha se esse bloco for removido.
+- **`auth.uid()` deriva de `request.jwt.claims`.** Em testes SQL manuais use `select set_config('request.jwt.claims', '{"role":"authenticated","sub":"<uuid>"}', true)` e depois `set local role authenticated`.
+- **A service role não escreve saques, configurações, auditoria nem ledgers existentes.** Só funções `security definer` movem dinheiro.
+- **`storage.objects` não é apagado por cascade com a conta, e o Supabase bloqueia `DELETE` direto nessa tabela.** Por isso `DELETE /api/account` remove os ficheiros pela Storage API (service role) **antes** de chamar `delete_own_account()`; se a limpeza falhar, a conta não é apagada e o pedido devolve 503 para poder ser repetido.
+
+### Aplicar ou reaplicar a migration
+
+```bash
+supabase link --project-ref kyzdwppqtmvumxitfgjz
+supabase db push
+```
+
+Alternativa: executar integralmente `supabase/migrations/20261202000000_initial.sql` no SQL Editor. As partes `create or replace` são idempotentes, mas as `create table` iniciais exigem uma base limpa.
+
+### Validar o schema aplicado
+
+```sql
+-- deve devolver 9 tabelas e 4 policies de storage
+select count(*) from pg_tables where schemaname = 'public';
+select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects';
+
+-- privilégios: authenticated lê mas não escreve dados financeiros
+select relname,
+       has_table_privilege('authenticated', c.oid, 'SELECT') as auth_select,
+       has_table_privilege('authenticated', c.oid, 'INSERT') as auth_insert
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind = 'r' order by relname;
+```
+
+## 3. Criar e configurar o Supabase (projeto novo)
+
+
 
 1. Crie um projeto Supabase e copie **Project URL**, **anon key** e **service role key** para `.env.local`.
 2. Aplique a migration:
@@ -77,7 +126,7 @@ A aplicação fica em `http://localhost:3000`.
    - recovery: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`
 
    O template padrão `{{ .ConfirmationURL }}` também funciona com `/auth/callback`, desde que o redirect esteja autorizado.
-6. A migration cria os buckets públicos `product-images` e `avatars`, com limite de 5 MB e políticas por pasta do utilizador. As sessões usam cookies `httpOnly`; o dashboard obtém em `/api/auth/token` apenas o token em memória necessário para o Realtime.
+6. A migration cria os buckets públicos `product-images` e `avatars` e concede os GRANTs explícitos, com limite de 5 MB e políticas por pasta do utilizador. As sessões usam cookies `httpOnly`; o dashboard obtém em `/api/auth/token` apenas o token em memória necessário para o Realtime.
 7. Para promover o primeiro administrador, execute SQL direto (a UI nunca altera roles):
 
    ```sql
@@ -86,7 +135,7 @@ A aplicação fica em `http://localhost:3000`.
     where email = 'admin@seudominio.com';
    ```
 
-## 3. Configurar Google OAuth
+## 4. Configurar Google OAuth
 
 Na Google Cloud Console:
 
@@ -96,7 +145,7 @@ Na Google Cloud Console:
    `https://SEU_PROJECT_REF.supabase.co/auth/v1/callback`.
 4. Copie Client ID/Secret para o provider Google do Supabase.
 
-## 4. Configurar Stripe Connect
+## 5. Configurar Stripe Connect
 
 1. No Dashboard Stripe, ative **Connect** e o tipo de conta **Express**.
 2. Em Settings → Connect, configure branding, países e as capabilities `card_payments` e `transfers`.
@@ -110,7 +159,7 @@ Na Google Cloud Console:
 
    A aplicação valida que o prefixo da chave corresponde a `STRIPE_MODE`.
 
-## 5. Variáveis de ambiente
+## 6. Variáveis de ambiente
 
 Todas estão documentadas em `.env.example`.
 
@@ -132,7 +181,7 @@ Todas estão documentadas em `.env.example`.
 
 O admin pode alterar comissão, retenção, limites, meta e limiar de alerta em `/admin/settings`; os valores na tabela `platform_settings` prevalecem sobre o ambiente.
 
-## 6. Webhook local com Stripe CLI
+## 7. Webhook local com Stripe CLI
 
 ```bash
 stripe login
@@ -152,7 +201,7 @@ Eventos tratados:
 
 Para testar o fluxo real:
 
-1. Registe um utilizador e confirme o email.
+1. Registe um utilizador e confirme o email (com SMTP de teste, confirme em Dashboard Supabase → Authentication → Users ou configure SMTP próprio).
 2. Em `/dashboard/settings`, clique em **Ativar recebimentos** e conclua o onboarding Express de teste.
 3. Crie um produto em `/dashboard/products`.
 4. Abra o Payment Link e pague com o cartão de teste `4242 4242 4242 4242`, validade futura e CVC qualquer.
@@ -162,7 +211,7 @@ Para testar o fluxo real:
 
 > `stripe trigger checkout.session.completed` é útil para testar assinatura/idempotência, mas não contém o Payment Link da sua base de dados; o teste de crédito deve usar um checkout real criado pela aplicação.
 
-## 7. Testes e qualidade
+## 8. Testes e qualidade
 
 ```bash
 npm test          # testes unitários e route handlers
@@ -184,9 +233,11 @@ Os testes cobrem, entre outros:
 - RLS, `SELECT … FOR UPDATE` e imutabilidade do ledger/auditoria;
 - integração da migration num Postgres real (PGlite): hold, saldo insuficiente, pedido duplicado, aprovação repetida, limites não confiáveis e anonimização na eliminação de conta;
 - associação Connect apenas à conta criada/verificada no servidor, ignorando `acct_…` do browser;
-- acessibilidade do `PaymentProgress`.
+- acessibilidade do `PaymentProgress`;
+- matriz de GRANTs/RLS por role (o browser não escreve dados financeiros);
+- limitador: 429 só quando o limite é excedido, 503 quando a base de dados está indisponível.
 
-## 8. Deploy na Vercel
+## 9. Deploy na Vercel
 
 1. Importe o repositório na Vercel.
 2. Configure todas as variáveis de `.env.example` para Production (e Preview, se necessário).
@@ -219,8 +270,10 @@ Os testes cobrem, entre outros:
 
 ## Notas operacionais
 
+- Se criar tabelas novas, conceda explicitamente os privilégios aos roles da API: este projeto não aplica privilégios padrão.
+
 - O modo teste é o padrão; nunca use cartões reais em test mode.
 - A plataforma precisa de saldo Stripe disponível para transfers. Retenção e aprovação não substituem a gestão de tesouraria.
 - Emails falhados são registados no servidor, mas não desfazem uma venda ou transferência já confirmada.
 - O ledger é a fonte de verdade. Correções financeiras devem ser feitas por novos lançamentos `adjustment`, nunca por edição/remoção de linhas.
-- Ao apagar uma conta, o perfil e os produtos são removidos e as vendas/ledger/saques são preservados com a associação ao utilizador anonimizada (`ON DELETE SET NULL`), depois de validar saldo zero e ausência de saques pendentes/aprovados.
+- Ao apagar uma conta, os ficheiros do Storage são removidos pela Storage API e depois o perfil e os produtos são eliminados; vendas, ledger e saques permanecem com a associação anonimizada (`ON DELETE SET NULL`), após validar saldo zero e ausência de saques pendentes/aprovados.

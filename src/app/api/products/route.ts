@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, requireUser } from '@/lib/supabase/server';
 import { productSchema } from '@/lib/validations';
 import { createStripeProductBundle, setPaymentLinkActive } from '@/lib/stripe/payment-links';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 import { isOwnedStorageUrl } from '@/lib/storage';
 
 export async function POST(request: NextRequest) {
@@ -15,8 +15,9 @@ export async function POST(request: NextRequest) {
   if (!profile.charges_enabled || !profile.stripe_account_id) {
     return genericError('Ative e conclua os recebimentos Stripe antes de criar links.', 403);
   }
-  if (!await rateLimit(supabase, request, 'product-create', 20, 3600, user.id)) {
-    return genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
+  const limit = await rateLimit(supabase, request, 'product-create', 20, 3600, user.id);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
   }
 
   let bundle: Awaited<ReturnType<typeof createStripeProductBundle>> | null = null;

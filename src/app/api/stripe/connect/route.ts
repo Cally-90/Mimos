@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServiceClient, requireUser } from '@/lib/supabase/server';
 import { createAccountOnboardingLink, createExpressAccount } from '@/lib/stripe/payment-links';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 
 export async function POST(request: NextRequest) {
   const blocked = mutationGuard(request);
@@ -9,8 +9,9 @@ export async function POST(request: NextRequest) {
   const { supabase, user, profile } = await requireUser();
   if (!user || !profile) return genericError('Sessão inválida.', 401);
   if (profile.status !== 'active') return genericError('Conta suspensa.', 403);
-  if (!await rateLimit(supabase, request, 'stripe-connect', 5, 900, user.id)) {
-    return genericError('Demasiadas tentativas.', 429);
+  const limit = await rateLimit(supabase, request, 'stripe-connect', 5, 900, user.id);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
   }
   try {
     let accountId = profile.stripe_account_id as string | null;

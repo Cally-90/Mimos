@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { requireAdmin } from '@/lib/supabase/server';
 import { withdrawalReviewSchema } from '@/lib/validations';
 import { createConnectedTransfer } from '@/lib/stripe/payment-links';
-import { genericError, logServerError, mutationGuard, rateLimit, clientIp } from '@/lib/security';
+import { clientIp, genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 import { sendWithdrawalStatusEmail } from '@/lib/email';
 
 export async function POST(request: NextRequest) {
@@ -10,8 +10,9 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
   const { supabase, user, isAdmin } = await requireAdmin();
   if (!user || !isAdmin) return genericError('Acesso negado.', 403);
-  if (!await rateLimit(supabase, request, 'admin-withdrawal-review', 60, 3600, user.id)) {
-    return genericError('Demasiadas operações.', 429);
+  const limit = await rateLimit(supabase, request, 'admin-withdrawal-review', 60, 3600, user.id);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiadas operações.', 429);
   }
   const parsed = withdrawalReviewSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return genericError(parsed.error.issues[0]?.message ?? 'Dados inválidos.');

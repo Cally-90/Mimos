@@ -1,15 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireUser } from '@/lib/supabase/server';
 import { emailSchema } from '@/lib/validations';
-import { genericError, logServerError, mutationGuard, rateLimit } from '@/lib/security';
+import { genericError, logServerError, mutationGuard, rateLimit, rateLimitResponse } from '@/lib/security';
 
 export async function POST(request: NextRequest) {
   const blocked = mutationGuard(request);
   if (blocked) return blocked;
   const { supabase, user } = await requireUser();
   if (!user) return genericError('Sessão inválida.', 401);
-  if (!await rateLimit(supabase, request, 'email-change', 3, 3600, user.id)) {
-    return genericError('Demasiadas tentativas.', 429);
+  const limit = await rateLimit(supabase, request, 'email-change', 3, 3600, user.id);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
   }
   const body = await request.json().catch(() => null) as { email?: unknown } | null;
   const parsed = emailSchema.safeParse(body?.email);
