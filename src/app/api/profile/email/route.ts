@@ -9,8 +9,8 @@ export async function POST(request: NextRequest) {
   const { supabase, user } = await requireUser();
   if (!user) return genericError('Sessão inválida.', 401);
   const limit = await rateLimit(supabase, request, 'email-change', 3, 3600, user.id);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
   }
   const body = await request.json().catch(() => null) as { email?: unknown } | null;
   const parsed = emailSchema.safeParse(body?.email);

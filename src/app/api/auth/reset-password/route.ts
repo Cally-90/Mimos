@@ -10,8 +10,8 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return genericError('A ligação expirou. Peça uma nova recuperação de senha.', 401);
   const limit = await rateLimit(supabase, request, 'auth-reset', 5, 900, user.id);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
   }
   const parsed = resetPasswordSchema.safeParse(await request.json());
   if (!parsed.success) return genericError(parsed.error.issues[0]?.message ?? 'Senha inválida.');

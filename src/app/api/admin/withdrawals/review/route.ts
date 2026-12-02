@@ -11,8 +11,8 @@ export async function POST(request: NextRequest) {
   const { supabase, user, isAdmin } = await requireAdmin();
   if (!user || !isAdmin) return genericError('Acesso negado.', 403);
   const limit = await rateLimit(supabase, request, 'admin-withdrawal-review', 60, 3600, user.id);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Demasiadas operações.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Demasiadas operações.', 429);
   }
   const parsed = withdrawalReviewSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return genericError(parsed.error.issues[0]?.message ?? 'Dados inválidos.');

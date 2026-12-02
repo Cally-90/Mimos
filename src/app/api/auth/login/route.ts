@@ -11,8 +11,8 @@ export async function POST(request: NextRequest) {
     const parsed = loginSchema.safeParse(await request.json());
     if (!parsed.success) return genericError('Email ou senha inválidos.');
     const limit = await rateLimit(supabase, request, 'auth-login', 10, 900, parsed.data.email);
-      if (!limit.allowed) {
-        return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
     }
     const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
     if (error || !data.user) return genericError('Email ou senha inválidos.', 401);

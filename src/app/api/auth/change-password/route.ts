@@ -10,8 +10,8 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user?.email) return genericError('Sessão inválida.', 401);
   const limit = await rateLimit(supabase, request, 'auth-change-password', 5, 900, user.id);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
   }
   const parsed = changePasswordSchema.safeParse(await request.json());
   if (!parsed.success) return genericError(parsed.error.issues[0]?.message ?? 'Dados inválidos.');

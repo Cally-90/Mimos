@@ -16,8 +16,8 @@ export async function POST(request: NextRequest) {
     return genericError('Ative e conclua os recebimentos Stripe antes de criar links.', 403);
   }
   const limit = await rateLimit(supabase, request, 'product-create', 20, 3600, user.id);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
   }
 
   let bundle: Awaited<ReturnType<typeof createStripeProductBundle>> | null = null;

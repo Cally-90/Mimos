@@ -239,6 +239,48 @@ Os testes cobrem, entre outros:
 
 ## 9. Deploy na Vercel
 
+O projeto Vercel **`mimos`** (`prj_beyTruudoFGE4OqQbE9x8dHmpcy6`, team `lubra`) está ligado a `Cally-90/Mimos`.
+
+Estado do deploy:
+
+| Item | Estado |
+|---|---|
+| Framework | `nextjs` (estava `vite` com `outputDirectory: dist`, o que quebrava o build) |
+| Variáveis públicas | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `STRIPE_MODE=test` |
+| `NEXT_PUBLIC_APP_URL` | `https://mimos-lubra.vercel.app` (production/preview) e `http://localhost:3000` (development) |
+| Segredos | **Por configurar**: `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM` |
+| Domínio | `https://mimos-lubra.vercel.app` (alias automático do projeto) |
+
+O build funciona mesmo sem segredos: `next build` não os expande (ver a chave `env` em `next.config.mjs`) e os clientes Stripe são criados em tempo de execução. Páginas públicas e login renderizam; as rotas que movem dinheiro respondem com erro de configuração até as chaves serem adicionadas.
+
+### Sequência para ativar o ambiente completo
+
+1. Adicione em **Project → Settings → Environment Variables** (Production e Preview):
+
+   ```bash
+   SUPABASE_SERVICE_ROLE_KEY=...   # Supabase → Settings → API
+   STRIPE_SECRET_KEY=sk_test_...
+   STRIPE_WEBHOOK_SECRET=whsec_... # do endpoint criado no passo 2
+   RESEND_API_KEY=re_...
+   EMAIL_FROM="Mimos <pagamentos@seudominio.com>"
+   ADMIN_ALERT_EMAIL=admin@seudominio.com
+   ```
+
+2. Crie o webhook Stripe para `https://mimos-lubra.vercel.app/api/webhooks/stripe` com os eventos da secção 7.
+3. No Supabase, em **Authentication → URL Configuration**, defina Site URL `https://mimos-lubra.vercel.app` e mantenha `https://mimos-lubra.vercel.app/**` nos Redirect URLs.
+4. Redeploy (as variáveis só entram em builds novos).
+5. Promova o primeiro admin por SQL (secção 3, passo 7) e teste um pagamento de teste + saque.
+
+### Promover um branch para produção
+
+```bash
+gh pr merge 1 --merge   # ou: git push origin arena/36d18178-mimos:main
+```
+
+### Deploy manual (CLI, alternativa)
+
+
+
 1. Importe o repositório na Vercel.
 2. Configure todas as variáveis de `.env.example` para Production (e Preview, se necessário).
 3. Use `NEXT_PUBLIC_APP_URL=https://seu-dominio.com`.

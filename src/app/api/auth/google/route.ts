@@ -7,8 +7,8 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
   const supabase = await createClient();
   const limit = await rateLimit(supabase, request, 'auth-google', 10, 900);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas.', 429);
   }
   const body = await request.json().catch(() => ({})) as { next?: unknown };
   const next = typeof body.next === 'string' && body.next.startsWith('/') && !body.next.startsWith('//')

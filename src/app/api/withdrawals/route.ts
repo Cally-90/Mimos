@@ -21,8 +21,8 @@ export async function POST(request: NextRequest) {
   const { supabase, user, profile } = await requireUser();
   if (!user || !profile) return genericError('Sessão inválida.', 401);
   const limit = await rateLimit(supabase, request, 'withdrawal-create', 10, 3600, user.id);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Demasiados pedidos. Tente mais tarde.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Demasiados pedidos. Tente mais tarde.', 429);
   }
   const parsed = withdrawalSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return genericError('Dados de saque inválidos.');

@@ -18,8 +18,8 @@ export async function POST(request: NextRequest) {
   if (!user || !profile) return genericError('Sessão inválida.', 401);
   if (profile.status !== 'active') return genericError('Conta suspensa.', 403);
   const limit = await rateLimit(supabase, request, 'upload', 30, 3600, user.id);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Limite de uploads atingido.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Limite de uploads atingido.', 429);
   }
 
   const form = await request.formData().catch(() => null);

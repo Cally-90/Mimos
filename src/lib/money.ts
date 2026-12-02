@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { getServerEnv } from '@/lib/env';
+import { getBusinessDefaults } from '@/lib/env';
 
 export const businessSettingsSchema = z.object({
   commissionPercent: z.number().min(0).max(100),
@@ -25,7 +25,7 @@ const keyMap = {
 } as const;
 
 export async function getBusinessSettings(supabase: SupabaseClient): Promise<BusinessSettings> {
-  const defaults = getServerEnv().defaults;
+  const defaults = getBusinessDefaults();
   const { data, error } = await supabase.from('platform_settings').select('key, value');
   if (error || !data) return defaults;
   const merged: Record<string, number> = { ...defaults };

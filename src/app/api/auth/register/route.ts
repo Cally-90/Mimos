@@ -8,8 +8,8 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
   const supabase = await createClient();
   const limit = await rateLimit(supabase, request, 'auth-register', 5, 900);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
   }
   try {
     const parsed = registerSchema.safeParse(await request.json());

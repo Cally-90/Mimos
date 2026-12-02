@@ -9,10 +9,39 @@ export function getPublicEnv(): { supabaseUrl: string; supabaseAnonKey: string; 
   if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error('Configuração pública do Supabase em falta.');
   }
+  // Placeholders do .env.example (ou valores truncados) passariam a validação de presença
+  // mas falhariam de forma silenciosa em produção. Falhamos imediatamente.
+  try {
+    const parsedUrl = new URL(supabaseUrl);
+    if (parsedUrl.protocol !== 'https:' || /SEU-PROJETO|example|localhost|127\.0\.0\.1/i.test(parsedUrl.host)) {
+      throw new Error('URL do Supabase inválida.');
+    }
+  } catch {
+    throw new Error('NEXT_PUBLIC_SUPABASE_URL inválida: use https://SEU_PROJETO.supabase.co.');
+  }
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(supabaseAnonKey)) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_ANON_KEY inválida: é necessário o token completo.');
+  }
   return {
     supabaseUrl,
     supabaseAnonKey,
     appUrl: process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000'
+  };
+}
+
+/**
+ * Defaults de negócio. Não dependem de segredos, pelo que páginas que só mostram
+ * limites (ex.: /admin/settings) continuam a renderizar sem chaves Stripe.
+ */
+export function getBusinessDefaults() {
+  return {
+    commissionPercent: numeric(10, 0, 100).parse(process.env.COMMISSION_PERCENT),
+    holdDays: numeric(7, 0, 365).parse(process.env.HOLD_DAYS),
+    minWithdrawal: numeric(1000, 1, 100_000_000).parse(process.env.MIN_WITHDRAWAL),
+    maxWithdrawal: numeric(500_000, 1, 100_000_000).parse(process.env.MAX_WITHDRAWAL),
+    maxDailyWithdrawals: numeric(3, 1, 100).parse(process.env.MAX_DAILY_WITHDRAWALS),
+    metaVolume: numeric(1_000_000, 1, 1_000_000_000).parse(process.env.META_VOLUME),
+    adminWithdrawalAlert: numeric(100_000, 0, 100_000_000).parse(process.env.ADMIN_WITHDRAWAL_ALERT)
   };
 }
 
@@ -31,15 +60,7 @@ export function getServerEnv() {
     emailFrom: process.env.EMAIL_FROM ?? '',
     adminAlertEmail: process.env.ADMIN_ALERT_EMAIL ?? '',
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? '',
-    defaults: {
-      commissionPercent: numeric(10, 0, 100).parse(process.env.COMMISSION_PERCENT),
-      holdDays: numeric(7, 0, 365).parse(process.env.HOLD_DAYS),
-      minWithdrawal: numeric(1000, 1, 100_000_000).parse(process.env.MIN_WITHDRAWAL),
-      maxWithdrawal: numeric(500_000, 1, 100_000_000).parse(process.env.MAX_WITHDRAWAL),
-      maxDailyWithdrawals: numeric(3, 1, 100).parse(process.env.MAX_DAILY_WITHDRAWALS),
-      metaVolume: numeric(1_000_000, 1, 1_000_000_000).parse(process.env.META_VOLUME),
-      adminWithdrawalAlert: numeric(100_000, 0, 100_000_000).parse(process.env.ADMIN_WITHDRAWAL_ALERT)
-    }
+    defaults: getBusinessDefaults()
   };
 }
 

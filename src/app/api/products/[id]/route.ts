@@ -45,8 +45,8 @@ export async function PATCH(request: NextRequest, { params }: Context) {
         return genericError('Conclua o onboarding Stripe antes de gerar um novo link.', 403);
       }
       const limit = await rateLimit(supabase, request, 'product-link-replace', 20, 3600, user.id);
-        if (!limit.allowed) {
-          return rateLimitResponse(limit) ?? genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
+      if (!limit.allowed) {
+        return rateLimitResponse(limit) ?? genericError('Limite de criação de links atingido. Tente mais tarde.', 429);
       }
       const replacement = await createReplacementPriceAndLink({
         stripeProductId: product.stripe_product_id,

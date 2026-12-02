@@ -11,8 +11,8 @@ export async function POST(request: NextRequest) {
     const parsed = forgotPasswordSchema.safeParse(await request.json());
     if (!parsed.success) return genericError('Indique um email válido.');
     const limit = await rateLimit(supabase, request, 'auth-forgot', 5, 900, parsed.data.email);
-      if (!limit.allowed) {
-        return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit) ?? genericError('Demasiadas tentativas. Tente novamente mais tarde.', 429);
     }
     const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
       redirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback?next=/reset-password`

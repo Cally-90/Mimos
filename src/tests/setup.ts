@@ -23,8 +23,8 @@ if (typeof window !== 'undefined') {
 }
 
 process.env.NEXT_PUBLIC_APP_URL = 'http://localhost:3000';
-process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
-process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'test-anon-key';
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://kyzdwppqtmvumxitfgjz.supabase.co';
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiJ9.test-signature';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role';
 process.env.STRIPE_SECRET_KEY = 'sk_test_123456789';
 process.env.STRIPE_MODE = 'test';
