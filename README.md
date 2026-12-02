@@ -248,11 +248,11 @@ Estado do deploy:
 |---|---|
 | Framework | `nextjs` (estava `vite`, o que quebrava o build) |
 | Output Directory | `.next` — deixá-lo em `dist` falha com `NEXT_OUTPUT_DIR_MISSING`; deixá-lo **vazio** faz o `vercel build` terminar sem instalar nem compilar |
-| Variáveis públicas | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `STRIPE_MODE=test` |
+| Variáveis públicas | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `STRIPE_MODE=test` (as antigas `VITE_*` foram apagadas) |
 | `NEXT_PUBLIC_APP_URL` | `https://mimos-lubra.vercel.app` (production/preview) e `http://localhost:3000` (development) |
 | Segredos | **Por configurar**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `ADMIN_ALERT_EMAIL` |
 | Domínio | `https://mimos-lubra.vercel.app` (domínio de produção do projeto, alvo de `NEXT_PUBLIC_APP_URL`) |
-| Deploy de produção | `dpl_GHzpR6X9nPeRmzjoak2BN6mCs893` (`READY`, `PROMOTED`, commit `94a3c98`), alias `mimos-lubra.vercel.app`; 4 funções nodejs |
+| Deploy de produção | `dpl_85eac9DdnZ9uprSVMJBU7k9jd1mf` (`READY`, `PROMOTED`, commit `93630a1`), alias `mimos-lubra.vercel.app`; 4 funções nodejs |
 | `SUPABASE_SERVICE_ROLE_KEY` | Já configurada na Vercel (`sensitive`, Production + Preview) |
 
 O deploy criado por API herda as `projectSettings` do projeto. Uma alteração ao `outputDirectory` só produz build real depois de um **novo** deploy; os deploys intermédios podem ficar `READY` sem terem compilado nada. Confirme sempre em *Build Logs* que aparecem as linhas `Running "install" command` e `Detected Next.js version`.
